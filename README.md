@@ -19,6 +19,9 @@ el que sume menos tiempo (el que no llega suma el tiempo del último que llegó 
 a nadie. Las rondas siguen solas, con 5 segundos entre una y otra para ver el podio; **Pausar torneo** las detiene.
 Las rondas se guardan con las carreras del usuario, y la última con la tabla y el campeón.
 
+**Tuercas, el locutor**, presenta cada carrera y cuenta cómo terminó, con la voz en español del aparato (si la tiene).
+Se apaga con **Narrador**, y **Voz del narrador** lo deja solo en texto. Tocarlo salta la presentación.
+
 Página: **https://apandrespenaloza.github.io/simualdor_hotwheels_monster_truck/**
 
 ## 1. Guardar en el disco D del PC
