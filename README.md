@@ -14,6 +14,10 @@ guarda:
 
 Todo eso se guarda en la carpeta **simulador_HW_MT_LL** del disco D del PC, con un tope de 2 GB.
 
+En el simulador, **Torneo** juega tantas rondas como carriles: en cada ronda todos pasan al carril de al lado, y gana
+el que sume menos tiempo (el que no llega suma el tiempo del último que llegó más 1 s). Así ningún carril le da ventaja
+a nadie. Las rondas se guardan con las carreras del usuario, y la última con la tabla y el campeón.
+
 Página: **https://apandrespenaloza.github.io/simualdor_hotwheels_monster_truck/**
 
 ## 1. Guardar en el disco D del PC

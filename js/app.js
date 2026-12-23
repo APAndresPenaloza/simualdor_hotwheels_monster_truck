@@ -11,15 +11,15 @@
 
   // ---------------------------------------------------------------- las pistas
   const PISTAS = [
-    { id: "curvas", nombre: "Circuito de las Curvas", lema: "Bajan de lo alto, se recuestan en dos curvas peraltadas y entran juntos a la meta.",
-      espacio: "320 × 240 cm", salida: "80 cm a 38°", meta: "75 × 70 cm", llegan: 35, de: 36,
+    { id: "curvas", nombre: "Circuito de las Curvas", lema: "Bajan de lo alto, se recuestan en una curva a la izquierda y otra a la derecha, y entran juntos a la meta.",
+      espacio: "390 × 240 cm", salida: "80 cm a 38°", meta: "75 × 70 cm", llegan: 33, de: 36,
       ruta: [["Salida", "80 cm de alto a 38°, bajando de una montaña; cuatro carriles de 9 cm con separadores"],
-             ["Curva del Barranco", "90° a la izquierda, radio 85 cm, peralte de 15 cm y pared forrada lisa"],
+             ["Curva del Barranco", "90° a la izquierda, radio 105 cm, peralte de 15° y pared forrada lisa"],
              ["Tramo plano", "12 cm para enderezarse"],
-             ["Curva de la Peña", "otros 90° iguales a la primera"],
+             ["Curva de la Peña", "90° a la derecha, radio 65 cm: el carril que iba por dentro en la primera va por fuera en esta"],
              ["Meta", "75 × 70 cm, con fieltro y borde de toalla para frenar"]],
-      fines: [["Llegan a la meta", 35], ["Se voltea en la primera curva", 1]],
-      paso: "Cada carrito va en su carril, así que no se chocan. Para que quepan cuatro, las curvas pasaron a radio 85: el carril de adentro queda a unos 71 cm, tan cómodo como antes." },
+      fines: [["Llegan a la meta", 33], ["Se quedan en el camino", 2], ["Se voltea en la segunda curva", 1]],
+      paso: "Las curvas giran a lados contrarios, así que todos los carriles miden lo mismo. En 120 carreras de prueba cada carril ganó entre el 22 y el 31 %; antes, con las dos curvas a la izquierda, el carril 4 ganaba el 77 %." },
     { id: "canon", nombre: "Bajada del Cañón de Lava", lema: "Bajan juntos por el canal, saltan el río de lava y llegan a la meta grande.",
       espacio: "400 × 160 cm", salida: "60 cm a 35°", meta: "90 × 125 cm", llegan: 29, de: 36,
       ruta: [["Salida", "60 cm de alto a 35°; los cuatro carriles se juntan en un canal"],
@@ -525,6 +525,11 @@
       ganador: d.ganador || null,
       carritos: (Array.isArray(d.carritos) ? d.carritos : []).slice(0, 4).map(k => ({ id: String(k.id).slice(0, 60), nombre: String(k.nombre).slice(0, 40), carril: k.carril,
         puesto: k.puesto, cruce: k.cruce, fin: String(k.fin).slice(0, 20), avance: k.avance, u: k.u, f: k.f })) };
+    // una ronda de un torneo (cada carrito corre una vez en cada carril); la última trae la tabla y el campeón
+    const t = d.torneo && typeof d.torneo === "object" ? d.torneo : null;
+    if (t) r.torneo = { id: String(t.id).slice(0, 20), ronda: +t.ronda || 0, de: +t.de || 0, campeon: t.campeon ? String(t.campeon).slice(0, 60) : null,
+      tabla: Array.isArray(t.tabla) ? t.tabla.slice(0, 4).map(x => ({ id: String(x.id).slice(0, 60), nombre: String(x.nombre).slice(0, 40), puesto: +x.puesto || null,
+        total: +x.total || 0, tiempos: (Array.isArray(x.tiempos) ? x.tiempos : []).slice(0, 8).map(Number), carriles: (Array.isArray(x.carriles) ? x.carriles : []).slice(0, 8).map(Number) })) : undefined };
     try { await almacen.agregarCarrera(perfil.id, r); pintarCarreras(); }
     catch (err) { avisar(err.code === "tope" ? err.message : "No pude guardar la carrera: " + explicar(err), true); }
     medirUso();
@@ -549,7 +554,9 @@
     $("lista-carreras").innerHTML = lista.slice(-15).reverse().map(r => {
       const orden = (r.carritos || []).slice().sort((a, b) => (a.puesto || 9) - (b.puesto || 9))
         .map(k => k.puesto ? `${k.puesto}.º ${esc(k.nombre)}` : `${esc(k.nombre)} (${esc(k.fin === "volteado" ? "se volteó" : k.fin === "fuera" ? "se salió" : "no llegó")})`).join(", ");
-      return `<tr><td>${esc(fecha(r.fecha))}</td><td>${esc(nombrePista(r.pista))}</td><td>${r.ganador ? esc(nombre(r.ganador)) : "nadie"}</td><td>${orden}</td></tr>`;
+      const t = r.torneo, campeon = t && t.tabla ? (t.campeon ? `<br><small>Campeón del torneo: ${esc(nombre(t.campeon))}</small>` : "<br><small>El torneo quedó empatado</small>") : "";
+      return `<tr><td>${esc(fecha(r.fecha))}</td><td>${esc(nombrePista(r.pista))}${t ? `<br><small>Torneo, ronda ${t.ronda} de ${t.de}</small>` : ""}</td>`
+        + `<td>${r.ganador ? esc(nombre(r.ganador)) : "nadie"}${campeon}</td><td>${orden}</td></tr>`;
     }).join("") || `<tr><td colspan="4">Sin carreras todavía.</td></tr>`;
     $("cuenta-carreras").textContent = lista.length ? `${lista.length} carreras en los dos últimos meses.` : "";
   }

@@ -43,6 +43,9 @@ button { font: inherit; color: inherit; min-height: 40px; padding: 8px 14px; bor
 button:hover { border-color: #8b919c; }
 button:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 button[aria-pressed="true"] { background: #f4f4f1; color: #17181c; border-color: #f4f4f1; }
+button:disabled { opacity: .45; cursor: default; }
+#torneo { border-color: var(--acento); color: var(--acento); }
+#podio .rondas { display: block; color: #8b919c; font-size: 12px; margin: -1px 0 3px 2.3em; }
 #ir { background: var(--acento); color: #17181c; border-color: var(--acento); font: 400 19px/1 "Lilita", system-ui, sans-serif; padding: 10px 22px; }
 #texto { min-height: 2.8em; max-width: 80ch; color: #d7dae0; }
 .rotulo { color: #aeb4bf; font-size: 14px; margin-right: 2px; }
@@ -79,6 +82,7 @@ body.foto header, body.foto footer, body.foto .cinta, body.foto .capa { display:
 <footer>
   <div class="fila">
     <button id="ir">¡Arrancar!</button>
+    <button id="torneo" hidden>Torneo de 4 rondas</button>
     <button id="otra">Repetir la misma</button>
     <button id="lenta" aria-pressed="false">Cámara lenta</button>
     <button id="seguir" aria-pressed="true">Seguir carritos</button>
@@ -1276,7 +1280,7 @@ const confeti = (() => {
 const mundo = new Motor.Mundo(D.motor);
 const e = { linea: 0, corrida: null, semilla: 1, lenta: false, seguir: true, az: L >= A ? -1.95 : -2.6, al: 0.58, dist: 1, d: 0,
   centro: new THREE.Vector3(L / 2, A / 2, 0), estado: "listo", cuenta: 0, num: 0, abre: 0, toque: -1e9, rumbo: null,
-  llegadas: [], fijar: true, hud: 0, perfiles: [], garaje: [], eleccion: [] };
+  llegadas: [], fijar: true, hud: 0, perfiles: [], garaje: [], eleccion: [], torneo: null };
 let modelos = [], porton = null;
 const MODELOS = new Map();          // un modelo 3D por carrito, medidas y carril
 const colorDe = j => (e.perfiles[j] && e.perfiles[j].color) || TONOS[j % TONOS.length];
@@ -1335,6 +1339,11 @@ function ubicarPorton(largo) {        // un carrito más largo arranca con la tr
   porton.position.copy(porton.userData.base);
 }
 function eleccionActual(n) {          // los que corren, uno por carril: el primero elegido va en el carril 1
+  if (e.torneo) {                     // en el torneo, en cada ronda todos se corren un carril: al final pasan por todos
+    const lista = new Array(n);
+    e.torneo.corren.forEach((p, i) => { lista[(i + e.torneo.ronda) % n] = p; });
+    return lista;
+  }
   if (e.garaje.length) {
     const lista = e.eleccion.map(id => e.garaje.find(c => c.id === id)).filter(Boolean).slice(0, n);
     return lista.length ? lista : e.garaje.slice(0, n);
@@ -1439,9 +1448,11 @@ function mostrarCuenta(txt, texto, j) {
   el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
 }
 function prepararse(nueva) {
+  e.avisoTorneo = null;
   lanzar(nueva);
   e.estado = "cuenta"; e.cuenta = sinMovimiento ? 0.01 : 2.1; e.num = 0;
-  $("ir").textContent = "¡Arrancar!";
+  $("ir").textContent = e.torneo ? `Ronda ${e.torneo.ronda + 1} de ${e.torneo.n}` : "¡Arrancar!";
+  $("ir").disabled = !!e.torneo;
   $("datos").hidden = true;
   $("texto").textContent = "Preparados…";
 }
@@ -1501,24 +1512,66 @@ function terminar() {
   e.estado = "fin";
   const lin = D.motor.lineas[e.linea], res = e.corrida.resultado(), c = clasificacion(res, lin);
   const f = c.gana !== null ? fotoDe(c.gana) : null;
-  $("podio").innerHTML = (f ? `<img class="foto-ganador" src="${f}" alt="" style="--c:${colorDe(c.gana)}">` : "") + `<h2>${c.titulo}</h2>` + (c.nota ? `<p class="nota">${c.nota}</p>` : "") + `<ol>${c.filas.join("")}</ol>`;
+  const T = e.torneo;
+  let podio = (f ? `<img class="foto-ganador" src="${f}" alt="" style="--c:${colorDe(c.gana)}">` : "") + `<h2>${c.titulo}</h2>` + (c.nota ? `<p class="nota">${c.nota}</p>` : "") + `<ol>${c.filas.join("")}</ol>`;
+  let ronda = null, campeon = null;
+  if (T) {
+    // el que no llega suma el tiempo del último que llegó más 1 s (si nadie llegó, los 14 s de la carrera)
+    const llegaron = res.filter(k => k.cruce !== null).map(k => k.cruce);
+    const castigo = llegaron.length ? Math.max(...llegaron) + 1 : e.corrida.tmax;
+    res.forEach((k, j) => {
+      const p = e.perfiles[j];
+      if (!p || !T.tiempos[p.id]) return;
+      T.tiempos[p.id].push(k.cruce !== null ? k.cruce : castigo);
+      T.carriles[p.id].push(k.carril + 1);
+      if (k.cruce === null) T.noLlego[p.id] = (T.noLlego[p.id] || 0) + 1;
+    });
+    T.ronda++;
+    pintarElector();
+    const tabla = tablaTorneo(), fin = T.ronda >= T.n;
+    ronda = { id: T.id, ronda: T.ronda, de: T.n };
+    if (!fin) {
+      podio = `<p class="nota">Torneo · ronda ${T.ronda} de ${T.n}</p>` + podio
+        + `<p class="nota">Suma: ${tabla.map(x => `${x.puesto}.º ${esc(x.p.nombre)} ${x.total.toFixed(2)} s`).join(" · ")}</p>`;
+    } else {
+      const g = tabla[0], s2 = tabla[1], empate = !!s2 && s2.puesto === 1;
+      const titulo = empate ? "¡Empate en el torneo!" : `¡${esc(g.p.nombre)} gana el torneo!`;
+      const nota = empate ? `${tabla.filter(x => x.puesto === 1).map(x => esc(x.p.nombre)).join(" y ")} sumaron lo mismo en los ${T.n} carriles.`
+        : `Corrió una vez en cada carril y sumó ${g.total.toFixed(2)} s` + (s2 ? `: ${(s2.total - g.total).toFixed(2)} s menos que ${esc(s2.p.nombre)}.` : ".");
+      const filas = tabla.map(x => `<li><b>${x.puesto}.º</b> ${caraDe(x.p)}${esc(x.p.nombre)}<span class="t">${x.total.toFixed(2)} s</span>`
+        + `<span class="rondas">${x.t.map(v => v.toFixed(2)).join(" + ")}${T.noLlego[x.p.id] ? ` · no llegó ${T.noLlego[x.p.id] === 1 ? "una vez" : T.noLlego[x.p.id] + " veces"}` : ""}</span></li>`);
+      podio = (!empate && g.p.foto ? `<img class="foto-ganador" src="${g.p.foto}" alt="" style="--c:${g.p.color}">` : "")
+        + `<p class="nota">Torneo de ${T.n} rondas</p><h2>${titulo}</h2><p class="nota">${nota}</p><ol>${filas.join("")}</ol>`;
+      campeon = empate ? null : g.p.id;
+      ronda.campeon = campeon;
+      ronda.tabla = tabla.map(x => ({ id: x.p.id, nombre: x.p.nombre, puesto: x.puesto, total: +x.total.toFixed(4), tiempos: x.t.map(v => +v.toFixed(4)), carriles: T.carriles[x.p.id].slice() }));
+    }
+  }
+  $("podio").innerHTML = podio;
   $("podio").hidden = false;
   sinFotosRotas($("podio"));
   $("texto").innerHTML = res.map((k, j) => {
     const saltos = k.eventos.filter(v => v.tipo === "vuela" && v.cm > 8).map(v => v.cm.toFixed(0) + " cm");
     const que = k.cruce !== null ? "cruzó la meta" : (NOMBRE_FIN[k.fin] || k.fin);
     return `${cara(j)}<b>${nombreDe(j)} ${que}</b>${k.cruce === null ? donde(lin, k) : ""}` + (saltos.length ? ` (voló ${saltos.join(" y ")})` : "");
-  }).join(" · ") + ". Cada corrida sale distinta: ¡otra vez!";
+  }).join(" · ") + (T ? (T.ronda < T.n ? `. En la ronda ${T.ronda + 1}, cada uno pasa al carril de al lado.` : ". ¡Terminó el torneo!") : ". Cada corrida sale distinta: ¡otra vez!");
   sinFotosRotas($("texto"));
-  $("ir").textContent = "¡Otra vez!";
+  $("ir").disabled = false;
+  $("ir").textContent = T && T.ronda < T.n ? `Ronda ${T.ronda + 1} de ${T.n}` : "¡Otra vez!";
   $("datos").innerHTML = `<b>${e.corrida.sim.t.toFixed(2)} s</b>`;
   if (window.parent !== window) {
     try {
       window.parent.postMessage({ tipo: "resultado", linea: lin.nombre, semilla: e.semilla, segundos: +e.corrida.sim.t.toFixed(2),
-        ganador: c.gana !== null && e.perfiles[c.gana] ? e.perfiles[c.gana].id : null,
+        ganador: c.gana !== null && e.perfiles[c.gana] ? e.perfiles[c.gana].id : null, torneo: ronda || undefined,
         carritos: res.map((k, j) => ({ id: e.perfiles[j] ? e.perfiles[j].id : "c" + j, nombre: nombrePlano(j), carril: k.carril + 1,
           puesto: c.puestos[j], cruce: k.cruce, fin: k.fin, avance: k.avance, u: k.u, f: k.f })) }, "*");
     } catch (err) {}
+  }
+  if (T && T.ronda >= T.n) {
+    const j = e.perfiles.findIndex(p => p && p.id === campeon);
+    efecto(() => mostrarCuenta(campeon ? "¡Campeón!" : "¡Empate!", true, j >= 0 ? j : undefined));
+    e.torneo = null;
+    pintarTorneo(); pintarElector();
   }
 }
 
@@ -1687,7 +1740,14 @@ const soltar = ev => { dedos.delete(ev.pointerId); if (dedos.size < 2) pellizco 
 lienzo.addEventListener("pointerup", soltar); lienzo.addEventListener("pointercancel", soltar);
 lienzo.addEventListener("wheel", ev => { ev.preventDefault(); e.toque = performance.now(); e.dist = Math.max(0.15, Math.min(2.2, e.dist * Math.exp(ev.deltaY * 0.0012))); }, { passive: false });
 
-$("ir").addEventListener("click", () => prepararse(true));
+$("ir").addEventListener("click", () => {
+  if (e.torneo && (e.estado === "cuenta" || e.estado === "corre")) return;    // en el torneo, cada ronda se corre completa
+  prepararse(true);
+});
+$("torneo").addEventListener("click", () => {
+  if (!e.torneo) return empezarTorneo();
+  dejarTorneo(); $("texto").textContent = "Dejaron el torneo. Suéltalos con «¡Arrancar!».";
+});
 $("otra").addEventListener("click", () => prepararse(false));
 $("lenta").addEventListener("click", () => { e.lenta = !e.lenta; $("lenta").setAttribute("aria-pressed", e.lenta); });
 $("seguir").addEventListener("click", () => { e.seguir = !e.seguir; $("seguir").setAttribute("aria-pressed", e.seguir); e.dist = 1; });
@@ -1696,12 +1756,53 @@ if (D.motor.lineas.length > 1) {
     const b = document.createElement("button");
     b.textContent = l.nombre; b.setAttribute("aria-pressed", i === 0);
     b.addEventListener("click", () => {
+      dejarTorneo();
       e.linea = i; [...$("lineas").children].forEach((x, j) => x.setAttribute("aria-pressed", j === i));
       hacerPorton(); e.eleccion = e.eleccion.slice(0, D.motor.lineas[i].carriles.length); pintarElector(); prepararse(true);
     });
     $("lineas").appendChild(b);
   });
 } else $("lineas").hidden = true;
+
+// ---------------------------------------------------------------- torneo: cada carrito corre una vez en cada carril
+// y gana el que suma menos tiempo, como en las carreras de carritos de madera: ningún carril le da ventaja a nadie
+const caraDe = p => p.foto ? `<img class="cara" src="${p.foto}" alt="" style="--c:${p.color}">` : `<span class="punto" style="background:${p.color}"></span>`;
+function puedeTorneo() {
+  const lin = D.motor.lineas[e.linea];
+  return lin.fin_s !== null && lin.fin_s !== undefined && lin.carriles.length > 1 && eleccionActual(lin.carriles.length).filter(Boolean).length > 1;
+}
+function pintarTorneo() {
+  const b = $("torneo"), n = D.motor.lineas[e.linea].carriles.length;
+  b.hidden = !e.torneo && !puedeTorneo();
+  b.textContent = e.torneo ? "Dejar el torneo" : `Torneo de ${n} rondas`;
+  b.setAttribute("aria-pressed", !!e.torneo);
+  $("otra").disabled = !!e.torneo;
+}
+function tablaTorneo() {
+  const T = e.torneo;
+  const filas = T.corren.map(p => { const t = T.tiempos[p.id] || []; return { p, t, total: t.reduce((a, b) => a + b, 0) }; }).sort((a, b) => a.total - b.total);
+  let puesto = 0;
+  filas.forEach((x, i) => { if (i === 0 || x.total - filas[i - 1].total >= EMPATE) puesto = i + 1; x.puesto = puesto; });
+  return filas;
+}
+function empezarTorneo() {
+  const n = D.motor.lineas[e.linea].carriles.length, corren = eleccionActual(n).filter(Boolean);
+  if (corren.length < 2) return;
+  e.torneo = { id: Date.now().toString(36), n, ronda: 0, corren, tiempos: {}, carriles: {}, noLlego: {} };
+  corren.forEach(p => { e.torneo.tiempos[p.id] = []; e.torneo.carriles[p.id] = []; });
+  pintarTorneo(); pintarElector();
+  prepararse(true);
+  $("texto").innerHTML = `Torneo de ${n} rondas: cada carrito corre una vez en cada carril y gana el que sume menos tiempo. ` + contarQuienes() + "¡Ronda 1!";
+  sinFotosRotas($("texto"));
+}
+function dejarTorneo(motivo) {
+  if (!e.torneo) return;
+  e.torneo = null;
+  $("ir").disabled = false;
+  if (e.estado === "fin" || e.estado === "listo") $("ir").textContent = e.estado === "fin" ? "¡Otra vez!" : "¡Arrancar!";
+  pintarTorneo(); pintarElector();
+  if (motivo) { $("texto").textContent = motivo; e.avisoTorneo = motivo; }
+}
 
 // ---------------------------------------------------------------- quiénes corren (el garaje)
 function contarQuienes() {
@@ -1714,17 +1815,21 @@ function pintarElector() {
   if (!e.garaje.length) { caja.hidden = true; return; }
   const n = D.motor.lineas[e.linea].carriles.length;
   caja.hidden = false;
+  const T = e.torneo;
   caja.innerHTML = `<span class="rotulo">¿Quiénes corren? (hasta ${n})</span>` + e.garaje.map(c => {
-    const i = e.eleccion.indexOf(c.id);
+    const k = T ? T.corren.findIndex(p => p.id === c.id) : -1;
+    const i = T ? (k >= 0 ? (k + T.ronda) % n : -1) : e.eleccion.indexOf(c.id);
     const marca = c.foto ? `<img class="cara" src="${c.foto}" alt="" style="--c:${c.color}">` : `<span class="punto" style="background:${c.color}"></span>`;
     return `<button type="button" class="chip" data-id="${esc(c.id)}" aria-pressed="${i >= 0}">${marca}${esc(c.nombre)}${i >= 0 && n > 1 ? `<small>carril ${i + 1}</small>` : ""}</button>`;
   }).join("") + `<button type="button" class="chip" data-azar="1">Al azar</button>`;
   sinFotosRotas(caja);
+  pintarTorneo();
 }
 function alistar() {                  // los elegidos quedan en la salida, listos para «¡Arrancar!»
   lanzar(true); e.estado = "listo";
-  $("ir").textContent = "¡Arrancar!"; $("datos").hidden = true;
-  $("texto").innerHTML = contarQuienes() + "Suéltalos con «¡Arrancar!»: cada vez sale distinto.";
+  $("ir").textContent = e.torneo ? `Ronda ${e.torneo.ronda + 1} de ${e.torneo.n}` : "¡Arrancar!"; $("datos").hidden = true; $("ir").disabled = false;
+  const aviso = e.avisoTorneo ? esc(e.avisoTorneo) + " " : ""; e.avisoTorneo = null;
+  $("texto").innerHTML = aviso + contarQuienes() + "Suéltalos con «¡Arrancar!»: cada vez sale distinto.";
   sinFotosRotas($("texto"));
 }
 function cambiarEleccion(ids) {
@@ -1737,6 +1842,7 @@ $("corren").addEventListener("click", ev => {
   const b = ev.target.closest("button");
   if (!b) return;
   const n = D.motor.lineas[e.linea].carriles.length;
+  dejarTorneo("Dejaron el torneo porque cambiaron los carritos.");
   if (b.dataset.azar) return cambiarEleccion(e.garaje.map(c => c.id).sort(() => Math.random() - 0.5).slice(0, n));
   let ids = e.eleccion.slice();
   if (ids.includes(b.dataset.id)) ids = ids.filter(x => x !== b.dataset.id);
@@ -1754,6 +1860,7 @@ function ponerGaraje(carros, eleccion) {
     let ids = (!recibido && Array.isArray(eleccion) && eleccion.length ? eleccion : e.eleccion).filter(valido).slice(0, n);
     if (!ids.length) ids = e.garaje.slice(0, n).map(c => c.id);
     recibido = true;
+    if (e.torneo && (ids.length !== e.torneo.corren.length || e.torneo.corren.some(p => !ids.includes(p.id)))) dejarTorneo("Dejaron el torneo porque cambiaron los carritos.");
     e.eleccion = ids;
     pintarElector();
     if (e.estado === "listo" || e.estado === "fin") alistar();      // en plena carrera, cambia en la próxima
