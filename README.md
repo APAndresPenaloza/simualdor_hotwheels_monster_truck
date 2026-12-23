@@ -4,115 +4,103 @@ Simulador 3D de tres pistas de cartón para monster trucks de juguete (escala 1:
 **Bajada del Cañón de Lava** y la **Arena Libre**. Cada carrito trae el eje un poco torcido, así que se va de lado,
 rebota y a veces se voltea; corren hasta cuatro a la vez.
 
-La página tiene **usuarios**: un adulto inicia sesión con su cuenta Microsoft de la universidad y cada niño escoge su
-usuario. Cada usuario recibe un id propio (por ejemplo `HW-K7M2Q`) y guarda:
+La página tiene **usuarios**: cada niño escoge el suyo. Cada usuario recibe un id propio (por ejemplo `HW-K7M2Q`) y
+guarda:
 
+- sus datos: apodo, grupo y notas;
 - sus carritos, con nombre, color y medidas (largo, ancho, alto, llanta, entre ejes, cuánto se tuerce y cuánto rueda);
 - la foto de cada carrito;
 - el resultado de cada carrera (pista, ganador, puestos, tiempos y cómo terminó cada uno).
 
-Todo eso se guarda en la carpeta **simulador_HW_MT_LL** de OneDrive o SharePoint. Sin sesión, se guarda en el
-navegador del equipo.
+Todo eso se guarda en la carpeta **simulador_HW_MT_LL** del disco D del PC, con un tope de 2 GB.
 
-## 1. Publicar la página (GitHub Pages)
+Página: **https://apandrespenaloza.github.io/simualdor_hotwheels_monster_truck/**
 
-1. En este repositorio: **Settings › Pages**.
-2. En *Build and deployment*, *Source*: **Deploy from a branch**; *Branch*: **main** y **/ (root)**; **Save**.
-3. En uno o dos minutos queda en
-   **https://apandrespenaloza.github.io/simualdor_hotwheels_monster_truck/**
+## 1. Guardar en el disco D del PC
 
-Si le cambias el nombre al repositorio, cambia esa dirección, y también hay que cambiarla en el paso 2.
+Se hace en el PC, con **Chrome o Edge** (Firefox y los celulares no dejan que una página escriba en el disco).
 
-## 2. Conectar la cuenta Microsoft de la universidad
+1. Abre la página y toca **Guardar en una carpeta del PC**.
+2. En la ventana que abre Windows, ve al disco **D:**, crea la carpeta `simulador_HW_MT_LL` (botón *Nueva carpeta*) y
+   elígela. Si eliges otra carpeta, la página crea `simulador_HW_MT_LL` adentro.
+3. Chrome pregunta si la página puede ver y editar los archivos de esa carpeta: dile que sí.
 
-Mientras `clienteId` esté vacío en `config.js`, la página funciona, pero todo queda en el navegador de cada equipo.
-Para guardar en la carpeta hay que registrar la página en Microsoft Entra (se hace una sola vez):
+Al volver a abrir la página, Chrome puede pedir permiso otra vez: toca **Conectar la carpeta del PC** y, si aparece,
+elige **Permitir en cada visita** para que no vuelva a preguntar.
 
-1. Entra a <https://entra.microsoft.com> con la cuenta de la universidad › **Aplicaciones › Registros de
-   aplicaciones › Nuevo registro**.
-2. Nombre: `Simulador de monster trucks`. *Tipos de cuenta compatibles*: **solo las cuentas de este directorio
-   organizativo**.
-3. *URI de redirección*: plataforma **Aplicación de página única (SPA)**, y la dirección de la página, con la barra
-   del final: `https://apandrespenaloza.github.io/simualdor_hotwheels_monster_truck/`. **Registrar**.
-4. En **Permisos de API › Agregar un permiso › Microsoft Graph › Permisos delegados**, agrega **Files.ReadWrite.All**
-   (*User.Read* ya viene). Son permisos *delegados*: la página solo puede tocar lo que la persona que entró ya puede
-   ver o editar.
-5. En **Información general** copia el *Id. de aplicación (cliente)* y el *Id. de directorio (inquilino)* y pégalos en
-   `config.js`:
+Mientras la carpeta está desconectada, lo que se haga queda en el navegador; al conectarla, la página se lo pasa a la
+carpeta y lo borra del navegador para que no se repita.
 
-   ```js
-   clienteId: "00000000-0000-0000-0000-000000000000",
-   inquilinoId: "00000000-0000-0000-0000-000000000000",
-   ```
-
-   Esos dos ids no son secretos: cualquier página que usa una cuenta Microsoft los lleva a la vista.
-6. Sube el cambio (commit) y abre la página: aparece **Iniciar sesión con Microsoft**.
-
-**Si la universidad no deja hacerlo.** En muchas universidades solo la oficina de sistemas puede registrar aplicaciones,
-o al entrar Microsoft dice que «se necesita la aprobación de un administrador». Pídeselo a sistemas con estos datos:
-aplicación de página única, la dirección de redirección del paso 3, permisos delegados *User.Read* y
-*Files.ReadWrite.All*, y que den el consentimiento de administrador si su política lo exige.
-
-Microsoft puede pedir que el adulto entre otra vez más o menos cada día: es normal en este tipo de páginas.
-
-## 3. La carpeta
-
-Al entrar, la página busca la carpeta **simulador_HW_MT_LL** en el OneDrive de quien inició sesión, aunque esté dentro
-de otras carpetas. Si no la encuentra, ofrece **crearla** o **pegar el enlace** de una carpeta compartida (por ejemplo,
-si la carpeta es de otra persona). El enlace debe permitir **editar**. El enlace queda guardado solo en ese navegador,
-nunca en este repositorio, que es público.
-
-Lo que se guarda adentro:
+Lo que queda en la carpeta (son archivos que se pueden abrir con el Bloc de notas o el visor de fotos):
 
 ```
-simulador_HW_MT_LL/
+D:\simulador_HW_MT_LL\
 ├── usuarios.json                  la lista: id, apodo y grupo de cada usuario
-├── usuarios/HW-XXXXX.json         cada usuario con sus carritos y medidas
-├── fotos/HW-XXXXX/<carrito>-….jpg las fotos, achicadas a 480 px (unos 50 KB)
-└── carreras/HW-XXXXX/2026-12.json las carreras de cada mes
+├── usuarios\HW-XXXXX.json         cada usuario con sus carritos y medidas
+├── fotos\HW-XXXXX\<carrito>-….jpg las fotos, achicadas a 480 px (unos 50 KB)
+└── carreras\HW-XXXXX\2026-12.json las carreras de cada mes
 ```
 
-Si dos equipos guardan a la vez, no se pisan: la página vuelve a leer y junta los cambios.
+Para hacer una copia de seguridad, basta con copiar esa carpeta. Si se borra o se mueve, la página lo dice y deja
+elegirla otra vez.
 
-## 4. Topes
+## 2. Celulares y tablets
+
+En un celular o una tablet todo se guarda en su navegador. Para llevarlo al PC:
+
+1. En el celular: **Hacer una copia (archivo)**. Se baja un archivo `.json`.
+2. Pásalo al PC (WhatsApp, correo, cable…).
+3. En el PC, con la carpeta conectada: **Cargar una copia** y elige ese archivo.
+
+Se junta con lo que ya hay en la carpeta: si un usuario está en los dos lados, queda la versión más nueva, y las
+carreras no se repiten aunque cargues la misma copia dos veces.
+
+## 3. Topes
 
 Están en `config.js`:
 
 | Ajuste | Valor | Qué hace |
 |---|---|---|
-| `limiteGB` | 2 | Tope de la carpeta. Al llegar, deja de subir fotos y carreras hasta que se borre algo. En 2 GB caben unas 40 000 fotos. |
+| `limiteGB` | 2 | Tope de la carpeta. Al llegar, deja de guardar fotos y carreras hasta que se borre algo. En 2 GB caben unas 40 000 fotos. |
 | `maxCarritos` | 40 | Carritos por usuario. |
 | `maxCarrerasPorMes` | 2000 | Carreras guardadas por usuario cada mes. |
 
-Un OneDrive de universidad suele tener 1 TB o menos, por eso el tope está en gigabytes y no en terabytes. La barra de
-**Dónde se guarda** muestra cuánto se ha usado.
+La barra de **Dónde se guarda**, al final de la página, muestra cuánto se ha usado.
 
-## 5. Sin cuenta Microsoft (en casa)
-
-Todo funciona igual, guardado en el navegador. Con **Hacer una copia** se baja un archivo con los usuarios, fotos y
-carreras; con **Cargar una copia** se recupera en otro equipo. Un adulto con sesión iniciada puede cargar esa copia para
-pasarla a la carpeta, o usar **Subir lo de este navegador a la carpeta** en el equipo donde se jugó.
-
-## 6. Privacidad y cuidados
+## 4. Privacidad y cuidados
 
 - Usa apodos, no el nombre completo de un niño, y fotos donde salga solo el carrito.
-- Los datos no están en este repositorio: están en la carpeta, y los ve quien tenga acceso a ella.
-- La página no usa cookies de seguimiento ni carga nada de otros sitios, salvo Microsoft para entrar y para la carpeta.
+- Los datos no están en este repositorio, que es público: están en la carpeta del PC y en el navegador de cada aparato.
+- La página no usa cookies de seguimiento ni carga nada de otros sitios.
 - Los carritos traen piezas pequeñas: no son para menores de 3 años. El bisturí y la silicona caliente para armar las
   pistas los usa un adulto.
 
-## 7. Probarla en el computador
+## 5. Probarla en el computador
 
 ```
 python3 -m http.server 8000
 ```
 
-y abre <http://localhost:8000/>. Para iniciar sesión desde ahí, agrega también `http://localhost:8000/` como URI de
-redirección en el registro de Entra.
+y abre <http://localhost:8000/>. La carpeta del PC funciona igual desde ahí.
+
+## 6. Opcional: OneDrive o SharePoint
+
+La página también sabe guardar en una carpeta de OneDrive o SharePoint con una cuenta Microsoft, pero eso necesita
+registrar la página en Microsoft Entra, y muchas universidades no lo permiten. Si algún día se puede:
+
+1. En <https://entra.microsoft.com>: **Registros de aplicaciones › Nuevo registro**, solo cuentas de este directorio,
+   URI de redirección de tipo **Aplicación de página única (SPA)** con la dirección de la página (con la barra final).
+2. **Permisos de API › Microsoft Graph › Permisos delegados**: *Files.ReadWrite.All* (*User.Read* ya viene).
+3. Copia el *Id. de aplicación (cliente)* y el *Id. de directorio (inquilino)* en `clienteId` e `inquilinoId` de
+   `config.js`. Aparece **Iniciar sesión con Microsoft**, y la página busca la carpeta `simulador_HW_MT_LL` en el
+   OneDrive de quien entra.
+
+Mientras `clienteId` esté vacío, la página no muestra nada de Microsoft.
 
 ## Licencias
 
 Diseño original para carritos Hot Wheels Monster Trucks 1:64 y parecidos; no es un producto de Mattel ni usa sus
 logos o personajes. Incluye [three.js](https://threejs.org) (MIT, `vendor/three.LICENSE.txt`),
 [MSAL.js](https://github.com/AzureAD/microsoft-authentication-library-for-js) 4.30.0 (MIT,
-`vendor/msal-browser.LICENSE.txt`) y la fuente Lilita One (SIL Open Font License, `vendor/OFL-LilitaOne.txt`).
+`vendor/msal-browser.LICENSE.txt`), que solo se carga si se configura Microsoft, y la fuente Lilita One (SIL Open Font
+License, `vendor/OFL-LilitaOne.txt`).

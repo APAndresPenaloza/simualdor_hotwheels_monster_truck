@@ -1,8 +1,10 @@
 /* Dónde se guardan los usuarios, sus carritos, fotos y carreras.
    - AlmacenLocal: en este navegador (datos en localStorage, fotos en IndexedDB). Sirve sin cuenta.
+   - AlmacenPC: en una carpeta del disco del PC (por ejemplo D:\simulador_HW_MT_LL), con la File System Access API
+     de Chrome y Edge. La carpeta se elige una vez; el permiso se vuelve a pedir con un clic al volver a abrir.
    - AlmacenSharePoint: en una carpeta de OneDrive o SharePoint, con Microsoft Graph, en nombre del adulto que
-     inició sesión con su cuenta Microsoft (Sesion). Así se guarda todo en la carpeta simulador_HW_MT_LL.
-   Los dos tienen las mismas funciones, así la página no necesita saber cuál está usando.
+     inició sesión con su cuenta Microsoft (Sesion). Solo si config.js tiene los ids de Microsoft.
+   Los tres tienen las mismas funciones, así la página no necesita saber cuál está usando.
 
    En la carpeta queda así:
      usuarios.json                    la lista de usuarios (id, apodo, grupo, fechas)
@@ -33,25 +35,27 @@
     if ((p.carritos || []).length > CFG.maxCarritos) throw tope("Cada usuario puede tener hasta " + CFG.maxCarritos + " carritos.");
   }
 
-  // ------------------------------------------------------------------ fotos en IndexedDB (modo local)
+  // ------------------------------------------------------------------ IndexedDB: fotos (modo local) y ajustes (la carpeta del PC)
   const idb = (() => {
     let base = null;
     const abrir = () => base || (base = new Promise((ok, mal) => {
-      const r = indexedDB.open("hwmt", 1);
-      r.onupgradeneeded = () => r.result.createObjectStore("fotos");
+      const r = indexedDB.open("hwmt", 2);
+      r.onupgradeneeded = () => {
+        for (const n of ["fotos", "ajustes"]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n);
+      };
       r.onsuccess = () => ok(r.result);
       r.onerror = () => mal(r.error);
     }));
-    const hacer = (modo, f) => abrir().then(db => new Promise((ok, mal) => {
-      const t = db.transaction("fotos", modo), pedido = f(t.objectStore("fotos"));
+    const hacer = (almacen, modo, f) => abrir().then(db => new Promise((ok, mal) => {
+      const t = db.transaction(almacen, modo), pedido = f(t.objectStore(almacen));
       t.oncomplete = () => ok(pedido ? pedido.result : undefined);
       t.onerror = () => mal(t.error);
       t.onabort = () => mal(t.error);
     }));
     return {
-      poner: (k, v) => hacer("readwrite", s => s.put(v, k)),
-      traer: k => hacer("readonly", s => s.get(k)),
-      quitar: k => hacer("readwrite", s => s.delete(k)),
+      poner: (k, v, a = "fotos") => hacer(a, "readwrite", s => s.put(v, k)),
+      traer: (k, a = "fotos") => hacer(a, "readonly", s => s.get(k)),
+      quitar: (k, a = "fotos") => hacer(a, "readwrite", s => s.delete(k)),
     };
   })();
 
@@ -61,7 +65,7 @@
     leer(k, d) { try { const v = localStorage.getItem("hwmt-" + k); return v ? JSON.parse(v) : d; } catch (err) { return d; } }
     escribir(k, v) {
       try { localStorage.setItem("hwmt-" + k, JSON.stringify(v)); }
-      catch (err) { throw tope("Este navegador ya no tiene espacio. Exporta los datos y borra carreras viejas, o inicia sesión para guardar en la carpeta."); }
+      catch (err) { throw tope("Este navegador ya no tiene espacio. Haz una copia y borra carreras viejas, o conecta la carpeta del PC."); }
     }
     async abrir() { return this; }
     async listarPerfiles() { return this.leer("usuarios", []); }
@@ -112,6 +116,178 @@
       try { const e = await navigator.storage.estimate(); bytes = e.usage || 0; } catch (err) { /* sin estimación */ }
       return { bytes, limite: CFG.limiteGB * 1e9, donde: this.donde };
     }
+  }
+
+  // ------------------------------------------------------------------ en una carpeta del PC (File System Access)
+  const PC = {
+    soportado: typeof window.showDirectoryPicker === "function",
+    // la carpeta elegida queda guardada en este navegador (IndexedDB): así no hay que buscarla cada vez
+    async guardada() { try { return (await idb.traer("carpeta-pc", "ajustes")) || null; } catch (err) { return null; } },
+    recordar: h => idb.poner("carpeta-pc", h, "ajustes"),
+    olvidar: () => idb.quitar("carpeta-pc", "ajustes"),
+  };
+  const noEsta = err => !!err && (err.name === "NotFoundError" || err.name === "TypeMismatchError");
+  // dos pestañas del mismo PC no cambian el mismo archivo a la vez
+  const conCandado = f => (navigator.locks && navigator.locks.request) ? navigator.locks.request("hwmt-carpeta-pc", f) : f();
+  const texto = d => JSON.stringify(d, null, 2);
+
+  class AlmacenPC {
+    constructor(h) {
+      this.modo = "pc";
+      this.h = h;
+      this.donde = "la carpeta " + h.name + " de este PC";
+      this.limite = CFG.limiteGB * 1e9;
+      this.bytes = 0;
+      this.tam = new Map();          // lo que pesa cada archivo, para llevar la cuenta del tope
+      this.medicion = Promise.resolve(0);
+    }
+    // el adulto elige la carpeta: si eligió el disco o una carpeta de afuera, se usa (o se crea) simulador_HW_MT_LL adentro
+    static async elegir() {
+      let h = await window.showDirectoryPicker({ id: "hwmt-carpeta", mode: "readwrite" });
+      let tieneDatos = h.name === CFG.carpeta;
+      if (!tieneDatos) { try { await h.getFileHandle("usuarios.json"); tieneDatos = true; } catch (err) { /* no es una carpeta del simulador */ } }
+      if (!tieneDatos) h = await h.getDirectoryHandle(CFG.carpeta, { create: true });
+      await PC.recordar(h);
+      return new AlmacenPC(h);
+    }
+    async permiso(pedir) {
+      if (typeof this.h.queryPermission !== "function") return "granted";
+      const op = { mode: "readwrite" };
+      let p = await this.h.queryPermission(op);
+      if (p !== "granted" && pedir) p = await this.h.requestPermission(op);
+      return p;
+    }
+    async abrir() {
+      try { await this.h.keys().next(); }
+      catch (err) {
+        if (noEsta(err)) { const e = new Error("No encuentro la carpeta " + this.h.name + ": puede que la hayan movido o borrado. Elígela otra vez."); e.code = "sin-carpeta"; throw e; }
+        throw err;
+      }
+      this.medicion = this.medir();
+      return this;
+    }
+    async medir() {
+      let total = 0;
+      const recorrer = async (d, pre) => {
+        for await (const [nombre, h] of d.entries()) {
+          if (h.kind === "directory") await recorrer(h, pre + nombre + "/");
+          else if (!nombre.endsWith(".crswap")) {
+            try { const f = await h.getFile(); total += f.size; this.tam.set(pre + nombre, f.size); } catch (err) { /* lo están cambiando */ }
+          }
+        }
+      };
+      await recorrer(this.h, "");
+      this.bytes = total;
+      return total;
+    }
+    async carpeta(rel, crear) {
+      let d = this.h;
+      for (const s of rel.split("/").filter(Boolean)) d = await d.getDirectoryHandle(s, { create: !!crear });
+      return d;
+    }
+    async archivo(rel, crear) {
+      const partes = rel.split("/"), nombre = partes.pop();
+      return (await this.carpeta(partes.join("/"), crear)).getFileHandle(nombre, { create: !!crear });
+    }
+    async leerArchivo(rel) {
+      try { return await (await this.archivo(rel)).getFile(); }
+      catch (err) { if (noEsta(err)) return null; throw err; }
+    }
+    async leerJSON(rel) {
+      const f = await this.leerArchivo(rel);
+      if (!f) return null;
+      try { return JSON.parse(await f.text()); }
+      catch (err) { throw new Error("el archivo " + rel + " de la carpeta está dañado (no lo cambié)"); }
+    }
+    async escribir(rel, cuerpo) {
+      const n = cuerpo.size !== undefined ? cuerpo.size : new Blob([cuerpo]).size;
+      await this.medicion;
+      const antes = this.tam.get(rel) || 0;
+      if (this.bytes + n - antes > this.limite) throw tope("La carpeta llegó a su tope de " + CFG.limiteGB + " GB. Borra fotos o carreras viejas, o sube el tope en config.js.");
+      const w = await (await this.archivo(rel, true)).createWritable();
+      try { await w.write(cuerpo); await w.close(); }      // se escribe aparte y se cambia al cerrar: no queda a medias
+      catch (err) { try { await w.abort(); } catch (e) { /* ya estaba cerrado */ } throw err; }
+      this.bytes += n - antes;
+      this.tam.set(rel, n);
+    }
+    async quitar(rel) {
+      const partes = rel.split("/"), nombre = partes.pop();
+      try { await (await this.carpeta(partes.join("/"))).removeEntry(nombre, { recursive: true }); }
+      catch (err) { if (!noEsta(err)) throw err; }
+      for (const [k, v] of [...this.tam]) if (k === rel || k.startsWith(rel + "/")) { this.bytes -= v; this.tam.delete(k); }
+      this.bytes = Math.max(0, this.bytes);
+    }
+    // la lista de usuarios: usuarios.json, o, si falta o se dañó, la que sale de los archivos de usuarios/
+    async indice() {
+      const f = await this.leerArchivo("usuarios.json");
+      if (f) { try { const d = JSON.parse(await f.text()); if (Array.isArray(d.usuarios)) return d.usuarios.filter(u => idValido(u.id)); } catch (err) { /* se rehace abajo */ } }
+      const lista = [];
+      let d = null;
+      try { d = await this.carpeta("usuarios"); } catch (err) { if (!noEsta(err)) throw err; }
+      if (d) for await (const [nombre, h] of d.entries()) {
+        if (h.kind !== "file" || !/^HW-[A-Z0-9]{5}\.json$/.test(nombre)) continue;
+        try { const p = JSON.parse(await (await h.getFile()).text()); if (idValido(p.id)) lista.push(resumen(p)); } catch (err) { /* uno dañado no tumba la lista */ }
+      }
+      return lista.sort(porNombre);
+    }
+    async listarPerfiles() { return this.indice(); }
+    async leerPerfil(id) { return idValido(id) ? this.leerJSON("usuarios/" + id + ".json") : null; }
+    async crearPerfil(datos) {
+      const usados = new Set((await this.listarPerfiles()).map(p => p.id));
+      const p = { version: 1, id: nuevoId(usados), nombre: datos.nombre, grupo: datos.grupo || "", notas: datos.notas || "", creado: ahora(), actualizado: ahora(), carritos: datos.carritos || [] };
+      return this.guardarPerfil(p);
+    }
+    async guardarPerfil(p, conservarFecha) {
+      revisarPerfil(p);
+      if (!conservarFecha) p.actualizado = ahora();
+      await this.escribir("usuarios/" + p.id + ".json", texto(p));
+      await conCandado(async () => {
+        const lista = (await this.indice()).filter(x => x.id !== p.id);
+        lista.push(resumen(p));
+        await this.escribir("usuarios.json", texto({ version: 1, actualizado: ahora(), usuarios: lista.sort(porNombre) }));
+      });
+      return p;
+    }
+    async borrarPerfil(id) {
+      if (!idValido(id)) return;
+      for (const rel of ["usuarios/" + id + ".json", "fotos/" + id, "carreras/" + id]) await this.quitar(rel);
+      await conCandado(async () => this.escribir("usuarios.json", texto({ version: 1, actualizado: ahora(), usuarios: (await this.indice()).filter(x => x.id !== id) })));
+    }
+    async subirFoto(id, carritoId, blob, ruta) {
+      ruta = ruta || "fotos/" + id + "/" + carritoId + "-" + Date.now().toString(36) + ".jpg";
+      await this.escribir(ruta, blob);
+      return ruta;
+    }
+    async blobFoto(ruta) {
+      const f = await this.leerArchivo(ruta);
+      return f ? new Blob([await f.arrayBuffer()], { type: f.type || "image/jpeg" }) : null;
+    }
+    async borrarFoto(ruta) { await this.quitar(ruta); }
+    async agregarCarrera(id, r) {
+      const rel = "carreras/" + id + "/" + mesDe(r.fecha) + ".json";
+      await conCandado(async () => {
+        const d = await this.leerJSON(rel);
+        const lista = d && Array.isArray(d.carreras) ? d.carreras : [];
+        if (lista.length >= CFG.maxCarrerasPorMes) throw tope("Este usuario ya tiene " + CFG.maxCarrerasPorMes + " carreras guardadas este mes.");
+        lista.push(r);
+        await this.escribir(rel, texto({ version: 1, usuario: id, mes: mesDe(r.fecha), carreras: lista }));
+      });
+    }
+    async leerCarreras(id, mes) {
+      const d = await this.leerJSON("carreras/" + id + "/" + mes + ".json");
+      return d && Array.isArray(d.carreras) ? d.carreras : [];
+    }
+    async ponerCarreras(id, mes, lista) {
+      await conCandado(() => this.escribir("carreras/" + id + "/" + mes + ".json", texto({ version: 1, usuario: id, mes, carreras: lista })));
+    }
+    async meses(id) {
+      let d;
+      try { d = await this.carpeta("carreras/" + id); } catch (err) { if (noEsta(err)) return []; throw err; }
+      const s = [];
+      for await (const nombre of d.keys()) if (/^\d{4}-\d{2}\.json$/.test(nombre)) s.push(nombre.slice(0, 7));
+      return s.sort();
+    }
+    async uso() { await this.medicion; return { bytes: this.bytes, limite: this.limite, donde: this.donde }; }
   }
 
   // ------------------------------------------------------------------ la sesión de Microsoft (MSAL)
@@ -360,5 +536,5 @@
     }
   }
 
-  window.HWMT = { CFG, AlmacenLocal, AlmacenSharePoint, Sesion, codificarEnlace, idValido, mesDe };
+  window.HWMT = { CFG, AlmacenLocal, AlmacenPC, PC, AlmacenSharePoint, Sesion, codificarEnlace, idValido, mesDe };
 })();

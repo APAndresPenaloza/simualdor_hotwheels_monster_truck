@@ -2,7 +2,7 @@
    un id (HW-XXXXX), sus carritos con medidas y fotos, y sus carreras. Sin sesión, todo queda en este navegador. */
 "use strict";
 (function () {
-  const { CFG, AlmacenLocal, AlmacenSharePoint, Sesion } = window.HWMT;
+  const { CFG, AlmacenLocal, AlmacenPC, PC, AlmacenSharePoint, Sesion } = window.HWMT;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = v => { if (v === null || v === undefined || v === "") return null; const x = typeof v === "number" ? v : parseFloat(String(v).replace(",", ".")); return isFinite(x) ? x : null; };
@@ -65,7 +65,7 @@
   addEventListener("hashchange", () => { const h = hashPista(); if (h) mostrar(h); });
 
   // ---------------------------------------------------------------- estado
-  let almacen = new AlmacenLocal(), perfiles = [], perfil = null, eleccion = [], spPendiente = null;
+  let almacen = new AlmacenLocal(), perfiles = [], perfil = null, eleccion = [], spPendiente = null, pcGuardado = null;
   const sesion = new Sesion();
   const urls = new Map();            // ruta de una foto → dirección blob: que usan <img> y el simulador
   const avisar = (t, malo) => { const el = $("aviso"); el.textContent = t || ""; el.classList.toggle("malo", !!malo); };
@@ -117,15 +117,25 @@
 
   // ---------------------------------------------------------------- sesión y carpeta
   function pintarSesion() {
-    const sp = almacen.modo === "sharepoint";
+    const sp = almacen.modo === "sharepoint", pc = almacen.modo === "pc";
     $("sesion-texto").textContent = sp ? `${sesion.nombre} · se guarda en ${almacen.donde}`
+      : pc ? `Se guarda en ${almacen.donde}.`
       : sesion.cuenta ? `${sesion.nombre} · por ahora se guarda en este navegador`
+      : pcGuardado ? `La carpeta ${pcGuardado.h.name} de este PC está desconectada: mientras tanto se guarda en este navegador, y pasa a la carpeta al conectarla.`
       : sesion.disponible ? "Sin iniciar sesión: lo que hagas queda en este navegador."
-      : "Lo que hagas queda en este navegador. Para guardar en la carpeta de SharePoint falta configurar la cuenta Microsoft (README).";
-    $("entrar").hidden = !sesion.disponible || !!sesion.cuenta;
+      : PC.soportado ? "Lo que hagas queda en este navegador. Para guardarlo en el disco del PC, elige la carpeta."
+      : "Lo que hagas queda en este navegador. Para llevarlo al PC, haz una copia (abajo, en «Dónde se guarda») y cárgala en el PC.";
+    $("entrar").hidden = !sesion.disponible || !!sesion.cuenta || pc;
     $("salir").hidden = !sesion.cuenta;
     $("subir-local").hidden = !sp;
     $("otra-carpeta").hidden = !sesion.cuenta;
+    $("pc-elegir").hidden = !PC.soportado || sp || pc || !!pcGuardado;
+    $("pc-conectar").hidden = sp || pc || !pcGuardado;
+    $("pc-otra").hidden = !PC.soportado || sp || !(pc || pcGuardado);
+    $("pc-dejar").hidden = sp || !(pc || pcGuardado);
+    $("sin-usuarios").textContent = !sp && !pc && pcGuardado
+      ? "Los usuarios guardados en el PC aparecen al tocar «Conectar la carpeta del PC»."
+      : "Crea el primer usuario para guardar sus carritos, fotos y carreras. Mientras tanto, el simulador corre con carritos de ejemplo.";
   }
   $("entrar").addEventListener("click", () => sesion.entrar().catch(err => avisar("No pude abrir el inicio de sesión: " + err.message, true)));
   $("salir").addEventListener("click", () => sesion.salir().catch(err => avisar("No pude cerrar la sesión: " + err.message, true)));
@@ -160,9 +170,76 @@
     pintarSesion();
     medirUso();
   }
+  // ---------------------------------------------------------------- la carpeta del PC (disco D)
+  $("pc-elegir").addEventListener("click", () => elegirCarpetaPC());
+  $("pc-otra").addEventListener("click", () => elegirCarpetaPC());
+  $("pc-conectar").addEventListener("click", () => { if (pcGuardado) conectarPC(pcGuardado, true); });
+  $("pc-dejar").addEventListener("click", async () => {
+    try { await PC.olvidar(); } catch (err) { /* ya no estaba */ }
+    pcGuardado = null;
+    almacen = new AlmacenLocal();
+    avisar("Listo: la página dejó de usar la carpeta del PC. Lo que tiene sigue ahí; de aquí en adelante se guarda en este navegador.");
+    pintarSesion();
+    await cargarPerfiles();
+    medirUso();
+  });
+  async function elegirCarpetaPC() {
+    let pc;
+    try { pc = await AlmacenPC.elegir(); }
+    catch (err) {
+      if (err.name !== "AbortError") avisar("No pude usar esa carpeta: " + explicar(err), true);    // AbortError: cerraron la ventana sin elegir
+      return;
+    }
+    pcGuardado = pc;
+    await conectarPC(pc, true);
+  }
+  // conecta la carpeta y le pasa lo que quedó en este navegador mientras estaba desconectada
+  async function conectarPC(pc, pedir) {
+    if (pedir) avisar("Abriendo la carpeta del PC…");
+    try {
+      if (await pc.permiso(pedir) !== "granted") {
+        if (pedir) avisar("Chrome no dio permiso para usar la carpeta. Toca otra vez «Conectar la carpeta del PC» y elige «Permitir».", true);
+        pintarSesion();
+        return false;
+      }
+      await pc.abrir();
+      almacen = pc;
+      let pasado = "";
+      try { pasado = await pasarPendientes(); }
+      catch (err) { pasado = null; avisar("La carpeta quedó conectada, pero no pude pasarle lo que estaba en este navegador: " + explicar(err), true); }
+      if (pasado) avisar(`Listo: se guarda en ${pc.donde}. Le pasé lo que había quedado en este navegador: ${pasado}.`);
+      else if (pasado === "" && pedir) avisar(`Listo: se guarda en ${pc.donde}.`);
+      else if (pasado === "") avisar("");
+      pintarSesion();
+      await cargarPerfiles();
+      medirUso();
+      return true;
+    } catch (err) {
+      if (almacen === pc) almacen = new AlmacenLocal();
+      avisar(err.code === "sin-carpeta" ? err.message : "No pude abrir la carpeta del PC: " + explicar(err), true);
+      pintarSesion();
+      return false;
+    }
+  }
+  async function pasarPendientes() {
+    const local = new AlmacenLocal(), lista = await local.listarPerfiles();
+    if (!lista.length) return "";
+    const r = await desempacar(await empacar(local), almacen);
+    for (const p of lista) await local.borrarPerfil(p.id);      // ya están en la carpeta: así no se repiten ni reviven
+    const partes = [];
+    if (r.nuevos) partes.push(r.nuevos === 1 ? "1 usuario nuevo" : r.nuevos + " usuarios nuevos");
+    if (r.actualizados) partes.push(r.actualizados === 1 ? "1 usuario actualizado" : r.actualizados + " usuarios actualizados");
+    if (r.carrerasN) partes.push(r.carrerasN === 1 ? "1 carrera" : r.carrerasN + " carreras");
+    return partes.join(", ") || "nada nuevo";
+  }
   function explicar(err) {
     if (err.status === 403) return "tu cuenta no tiene permiso para esa carpeta (pídele a quien la compartió que te dé permiso para editar).";
     if (err.status === 404) return "no la encontré (revisa el enlace).";
+    if (err.name === "NotAllowedError") return "Chrome no dio permiso para esa carpeta.";
+    if (err.name === "SecurityError") return "Chrome no deja usar esa carpeta porque es del sistema. Crea una carpeta en el disco D y elígela.";
+    if (err.name === "NotFoundError") return "no la encontré: puede que la hayan movido o borrado.";
+    if (err.name === "NoModificationAllowedError" || err.name === "InvalidStateError") return "la carpeta está ocupada o es de solo lectura.";
+    if (err.name === "QuotaExceededError") return "el disco está lleno.";
     return err.message || String(err);
   }
 
@@ -484,7 +561,7 @@
     tUso = setTimeout(async () => {
       try {
         const u = await almacen.uso();
-        const mb = b => b >= 1e9 ? (b / 1e9).toFixed(2).replace(".", ",") + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.round(b / 1e3) + " KB";
+        const mb = b => b >= 1e9 ? (b / 1e9).toFixed(2).replace(".", ",") + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.max(b > 0 ? 1 : 0, Math.round(b / 1e3)) + " KB";
         const parte = Math.min(1, u.bytes / u.limite);
         $("uso-barra").style.width = (100 * parte).toFixed(1) + "%";
         $("uso-barra").classList.toggle("lleno", parte > 0.8);
@@ -580,12 +657,22 @@
     await cargarMsal();
     try { await sesion.iniciar(); } catch (err) { avisar("No pude iniciar la sesión de Microsoft: " + (err.errorMessage || err.message), true); }
     mostrar(hashPista() || "canon");      // después de la sesión: el regreso de Microsoft también usa la dirección
+    $("tope-gb").textContent = String(CFG.limiteGB).replace(".", ",");
     if (sesion.cuenta) {
       const sp = new AlmacenSharePoint(sesion);
       try { await sp.abrir(); almacen = sp; }
       catch (err) {
         if (err.code === "sin-carpeta") pedirCarpeta(sp, err.message + " Pega el enlace de la carpeta o créala en tu OneDrive.");
         else avisar("No pude abrir la carpeta (" + explicar(err) + "). Mientras tanto se guarda en este navegador.", true);
+      }
+    } else if (PC.soportado) {
+      const h = await PC.guardada();
+      if (h) {
+        pcGuardado = new AlmacenPC(h);
+        let p = "prompt";
+        try { p = await pcGuardado.permiso(false); } catch (err) { /* sin permiso todavía */ }
+        // con «Permitir en cada visita» ya viene con permiso; si no, queda el botón «Conectar la carpeta del PC»
+        if (p === "granted" && await conectarPC(pcGuardado, false)) return;
       }
     }
     pintarSesion();

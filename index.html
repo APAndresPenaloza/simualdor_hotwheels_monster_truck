@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ffd23f'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%231b1c21'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23a9afba'/%3E%3C/svg%3E">
 <title>Simulador de monster trucks</title>
 <meta name="description" content="Simulador 3D de tres pistas de cartón para monster trucks de juguete, con usuarios: cada niño tiene su id, sus carritos con fotos y medidas, y sus carreras guardadas.">
 <style>
@@ -27,7 +28,7 @@ button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
 .jugador{background:var(--asfalto);color:#f4f4f1;padding:12px 0 18px}
 .sesion{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14.5px;color:#c9ced6;margin-bottom:14px}
 .sesion button,.jugador .boton{min-height:40px;padding:6px 14px;border-radius:9px;border:1.5px solid #4a4e58;background:#2a2c33;color:#f4f4f1;cursor:pointer}
-.sesion #entrar{background:var(--amarillo);border-color:var(--amarillo);color:#17181c;font-weight:600}
+.sesion #entrar,.sesion .principal{background:var(--amarillo);border-color:var(--amarillo);color:#17181c;font-weight:600}
 .jugador h2{font-size:26px;margin-bottom:10px;color:var(--amarillo)}
 .usuarios{display:flex;flex-wrap:wrap;gap:8px}
 .usuario{display:grid;text-align:left;gap:0;min-height:52px;padding:7px 16px;border-radius:12px;border:2px solid #3a3d46;background:#25272e;color:#f4f4f1;cursor:pointer}
@@ -62,7 +63,7 @@ button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
   <p>Cada carrito trae el eje un poco torcido, así que se va de lado, se recuesta en las paredes, rebota y a veces se voltea. Escoge quién juega, una pista y hasta cuatro carritos, y suéltalos: cada vez sale distinto.</p>
 </div></header>
 <section class="jugador" aria-label="Quién juega"><div class="ancho">
-  <div class="sesion"><span id="sesion-texto">Cargando…</span><button type="button" id="entrar" hidden>Iniciar sesión con Microsoft</button><button type="button" id="salir" hidden>Cerrar sesión</button></div>
+  <div class="sesion"><span id="sesion-texto">Cargando…</span><button type="button" class="principal" id="pc-elegir" hidden>Guardar en una carpeta del PC</button><button type="button" class="principal" id="pc-conectar" hidden>Conectar la carpeta del PC</button><button type="button" id="entrar" hidden>Iniciar sesión con Microsoft</button><button type="button" id="salir" hidden>Cerrar sesión</button></div>
   <h2>¿Quién juega?</h2>
   <div class="usuarios" id="usuarios"></div>
   <p class="nota" id="sin-usuarios" style="color:#aeb4bf">Crea el primer usuario para guardar sus carritos, fotos y carreras. Mientras tanto, el simulador corre con carritos de ejemplo.</p>
@@ -221,13 +222,16 @@ button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
   <div class="uso"><span id="uso-barra"></span></div>
   <p class="nota" id="uso-texto">Midiendo…</p>
   <ul class="nota">
-    <li>Con la sesión de Microsoft iniciada, cada usuario, sus carritos, fotos y carreras se guardan en la carpeta de SharePoint: <code>usuarios.json</code>, <code>usuarios/</code>, <code>fotos/</code> y <code>carreras/</code>.</li>
-    <li>Sin sesión, quedan en este navegador; con «Hacer una copia» los llevas a otro equipo o a la carpeta.</li>
-    <li>Hay un tope de espacio para no llenar el OneDrive: al llegar, deja de subir fotos y carreras hasta que borres algo.</li>
+    <li><b>En el PC</b>, con Chrome o Edge: toca «Guardar en una carpeta del PC» y elige la carpeta <code>simulador_HW_MT_LL</code> del disco D (si eliges el disco u otra carpeta, la crea adentro). Ahí quedan <code>usuarios.json</code>, <code>usuarios/</code>, <code>fotos/</code> y <code>carreras/</code>.</li>
+    <li>Si la carpeta está desconectada (al volver a abrir, Chrome puede pedir permiso otra vez), lo que se haga queda en este navegador y pasa a la carpeta al conectarla.</li>
+    <li><b>En un celular o tablet</b> se guarda en su navegador. Con «Hacer una copia» lo llevas al PC, y allá «Cargar una copia» lo junta con lo de la carpeta, sin repetir carreras.</li>
+    <li>La carpeta tiene un tope de <span id="tope-gb">2</span> GB para no llenar el disco: al llegar, deja de guardar fotos y carreras hasta que borres algo.</li>
   </ul>
   <div class="fila">
     <button type="button" id="exportar">Hacer una copia (archivo)</button>
     <label class="boton">Cargar una copia<input type="file" id="importar" accept="application/json,.json"></label>
+    <button type="button" id="pc-otra" hidden>Usar otra carpeta del PC</button>
+    <button type="button" id="pc-dejar" hidden>Dejar de usar la carpeta del PC</button>
     <button type="button" id="subir-local" hidden>Subir lo de este navegador a la carpeta</button>
     <button type="button" id="otra-carpeta" hidden>Usar otra carpeta</button>
   </div>
