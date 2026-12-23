@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de monster trucks</title>
+<meta name="description" content="Simulador 3D de tres pistas de cartón para monster trucks de juguete, con usuarios: cada niño tiene su id, sus carritos con fotos y medidas, y sus carreras guardadas.">
+<style>
+@font-face{font-family:"Lilita One";src:url("vendor/LilitaOne-Regular.ttf") format("truetype");font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121317);--ink:light-dark(#16171b,#eceef2);--suave:light-dark(#555b66,#a9afba);--panel:light-dark(#f4efe6,#1d1f25);--linea:light-dark(#e3dccf,#2c2f37);--asfalto:#1b1c21;--amarillo:#ffd23f;--carton:light-dark(#b97a3e,#d9a46b)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Lilita One",system-ui,sans-serif;font-weight:400;line-height:1.05;margin:0}
+.ancho{max-width:1240px;margin:0 auto;padding:0 16px}
+button,input,select,textarea{font:inherit}
+button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
+.nota{color:var(--suave);font-size:14.5px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.cabeza{background:var(--asfalto);color:#f4f4f1;padding:22px 0 10px}
+.cabeza h1{font-size:clamp(32px,5.6vw,52px)}
+.cabeza p{margin:8px 0 0;color:#d7dae0;max-width:68ch}
+.jugador{background:var(--asfalto);color:#f4f4f1;padding:12px 0 18px}
+.sesion{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14.5px;color:#c9ced6;margin-bottom:14px}
+.sesion button,.jugador .boton{min-height:40px;padding:6px 14px;border-radius:9px;border:1.5px solid #4a4e58;background:#2a2c33;color:#f4f4f1;cursor:pointer}
+.sesion #entrar{background:var(--amarillo);border-color:var(--amarillo);color:#17181c;font-weight:600}
+.jugador h2{font-size:26px;margin-bottom:10px;color:var(--amarillo)}
+.usuarios{display:flex;flex-wrap:wrap;gap:8px}
+.usuario{display:grid;text-align:left;gap:0;min-height:52px;padding:7px 16px;border-radius:12px;border:2px solid #3a3d46;background:#25272e;color:#f4f4f1;cursor:pointer}
+.usuario b{font-family:"Lilita One",system-ui,sans-serif;font-weight:400;font-size:19px;line-height:1.1}
+.usuario small{color:#aeb4bf;font-size:12.5px}
+.usuario[aria-pressed=true]{border-color:var(--amarillo);background:#34333a}
+.usuario.nuevo{border-style:dashed;color:var(--amarillo);font-weight:600;place-items:center}
+.usuario:focus-visible,.sesion button:focus-visible{outline:3px solid var(--amarillo);outline-offset:2px}
+.forma{margin-top:12px;background:#25272e;border-radius:12px;padding:14px;display:grid;gap:10px;max-width:640px}
+.forma label{display:grid;gap:4px;font-size:14px;color:#c9ced6}
+.forma input,.forma select,.forma textarea{font-size:16px;min-height:44px;padding:8px 10px;border-radius:9px;border:1.5px solid #4a4e58;background:#17181c;color:#f4f4f1;width:100%}
+.forma .fila{display:flex;flex-wrap:wrap;gap:8px}
+.forma button{min-height:44px;padding:8px 16px;border-radius:9px;border:1.5px solid #4a4e58;background:#2a2c33;color:#f4f4f1;cursor:pointer}
+.forma button[type=submit],.forma .principal{background:var(--amarillo);border-color:var(--amarillo);color:#17181c;font-weight:600}
+.forma .nota{color:#aeb4bf}
+#aviso{margin:10px 0 0;color:#d7dae0;min-height:1.4em}
+#aviso.malo{color:#ffb4a8}
+.cinta{height:10px;background:repeating-linear-gradient(-45deg,var(--amarillo) 0 12px,var(--asfalto) 12px 24px)}
+.elige{background:var(--asfalto);padding:14px 0 16px}
+.elige .ancho{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.elige button{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;align-items:center;text-align:left;padding:8px;border-radius:12px;border:2px solid #3a3d46;background:#25272e;color:#f4f4f1;cursor:pointer;min-height:44px}
+.elige button:hover{border-color:#80858f}
+.elige button:focus-visible{outline:3px solid var(--amarillo);outline-offset:2px}
+.elige button[aria-pressed=true]{border-color:var(--amarillo);background:#2f3038}
+.elige img{width:92px;height:55px;object-fit:cover;border-radius:7px;display:block}
+.elige b{font-family:"Lilita One",system-ui,sans-serif;font-weight:400;font-size:18px;line-height:1.1;display:block}
+.elige span{font-size:13.5px;color:#c9ced6}
+@media(max-width:760px){.elige .ancho{grid-template-columns:minmax(0,1fr)}.elige button{grid-template-columns:76px minmax(0,1fr)}.elige img{width:76px;height:46px}}
+</style>
+<header class="cabeza"><div class="ancho">
+  <h1>Simulador de monster trucks</h1>
+  <p>Cada carrito trae el eje un poco torcido, así que se va de lado, se recuesta en las paredes, rebota y a veces se voltea. Escoge quién juega, una pista y hasta cuatro carritos, y suéltalos: cada vez sale distinto.</p>
+</div></header>
+<section class="jugador" aria-label="Quién juega"><div class="ancho">
+  <div class="sesion"><span id="sesion-texto">Cargando…</span><button type="button" id="entrar" hidden>Iniciar sesión con Microsoft</button><button type="button" id="salir" hidden>Cerrar sesión</button></div>
+  <h2>¿Quién juega?</h2>
+  <div class="usuarios" id="usuarios"></div>
+  <p class="nota" id="sin-usuarios" style="color:#aeb4bf">Crea el primer usuario para guardar sus carritos, fotos y carreras. Mientras tanto, el simulador corre con carritos de ejemplo.</p>
+  <form class="forma" id="nuevo" hidden>
+    <label>Apodo<input id="apodo" maxlength="30" autocomplete="off" required placeholder="Ej.: Rayo"></label>
+    <label>Grupo<select id="grupo"><option value="taller">Taller o laboratorio</option><option value="familia">Familia</option><option value="universidad">Universidad</option></select></label>
+    <label>Notas para el adulto (opcional)<input id="notas" maxlength="200" autocomplete="off" placeholder="Ej.: taller del sábado"></label>
+    <p class="nota">Usa un apodo, no el nombre completo de un niño, y en las fotos que salga solo el carrito. Cada usuario recibe un id propio.</p>
+    <div class="fila"><button type="submit" id="crear">Crear usuario</button><button type="button" id="cancelar-nuevo">Cancelar</button></div>
+  </form>
+  <div class="forma" id="carpeta" hidden>
+    <p id="carpeta-texto"></p>
+    <label>Enlace de la carpeta<input id="enlace" type="url" autocomplete="off" placeholder="https://…sharepoint.com/…"></label>
+    <div class="fila"><button type="button" class="principal" id="usar-enlace">Usar esta carpeta</button><button type="button" id="crear-carpeta">Crear simulador_HW_MT_LL en mi OneDrive</button><button type="button" id="olvidar-enlace">Usar la de mi OneDrive</button></div>
+  </div>
+  <p id="aviso" aria-live="polite"></p>
+</div></section>
+<div class="cinta"></div>
+<nav class="elige" aria-label="Pistas"><div class="ancho" id="botones"></div></nav>
+
+<style>
+.sim{background:var(--asfalto)}
+.sim iframe{display:block;width:100%;height:clamp(520px,78vh,900px);border:0;max-width:1240px;margin:0 auto}
+@media(max-width:760px){.sim iframe{height:clamp(560px,90vh,920px)}}
+</style>
+<section class="sim"><iframe id="marco" title="Simulador 3D de la pista"></iframe></section>
+
+<style>
+.garaje{padding:24px 0 30px}
+.garaje h2,.carreras h2,.datos h2{font-size:clamp(26px,3.6vw,36px)}
+.cab-g{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;margin-bottom:8px}
+.cab-g .id{font-size:14px;color:var(--suave);border:1px solid var(--linea);border-radius:999px;padding:2px 10px}
+.cab-g button{font-size:14px;min-height:36px;padding:4px 12px;border-radius:9px;border:1.5px solid var(--linea);background:transparent;color:var(--ink);cursor:pointer}
+.cab-g button[data-seguro]{border-color:#d3202e;color:#d3202e}
+.renombre{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.renombre input{font-size:16px;min-height:44px;padding:8px 10px;border-radius:9px;border:1.5px solid var(--linea);background:var(--bg);color:var(--ink)}
+.renombre button{min-height:44px;padding:8px 14px;border-radius:9px;border:0;background:var(--amarillo);color:#17181c;font-weight:600;cursor:pointer}
+.garaje .intro{color:var(--suave);max-width:70ch;margin:0 0 14px}
+.tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px;align-items:start}
+.tarjeta{background:var(--panel);border-radius:12px}
+.tope{display:flex;align-items:center;gap:10px;padding:12px 14px 8px;min-height:48px}
+.mas summary{padding:10px 14px 12px;cursor:pointer;min-height:44px;color:var(--suave);font-size:14.5px}
+.mas summary:focus-visible{outline:3px solid var(--amarillo);outline-offset:2px;border-radius:12px}
+.mas[open] summary{color:var(--ink)}
+.tarjeta .punto{width:18px;height:18px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(127,127,127,.35);background-size:cover;background-position:center}
+.tarjeta .nom{font-weight:600;flex:1}
+.sello{font-size:13px;color:var(--suave);border:1px solid var(--linea);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.tarjeta[data-medido=true] .sello{color:#1f8a4c;border-color:#2fa36b}
+.campos{padding:2px 14px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px}
+.campos label{display:grid;gap:4px;font-size:14px;color:var(--suave)}
+.campos input,.campos select{font-size:16px;min-height:44px;padding:8px 10px;border-radius:9px;border:1.5px solid var(--linea);background:var(--bg);color:var(--ink);width:100%}
+.campos input[type=color]{padding:4px;width:64px;cursor:pointer}
+.campos input:focus-visible,.campos select:focus-visible{outline:3px solid var(--amarillo);outline-offset:1px}
+.campos fieldset{grid-column:1/-1;border:0;padding:0;margin:0;min-width:0}
+.campos legend{font-weight:600;font-size:14.5px;margin-bottom:6px;color:var(--ink)}
+.rej{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.resumen{grid-column:1/-1;margin:0;font-size:14.5px}
+.acciones{grid-column:1/-1}
+.quitar,.quitar-foto,.agregar,.ejemplos{min-height:44px;padding:8px 14px;border-radius:9px;border:1.5px solid var(--linea);background:transparent;color:var(--ink);cursor:pointer}
+.quitar[data-seguro]{border-color:#d3202e;color:#d3202e}
+.agregar{background:var(--asfalto);color:#f4f4f1;border-color:var(--asfalto)}
+.fila-g{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:12px}
+.foto{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:0 14px}
+.foto img{width:112px;height:84px;border-radius:10px;object-fit:cover;background:var(--bg);box-shadow:0 0 0 2px var(--c,#888)}
+.foto .sin{width:112px;height:84px;border-radius:10px;border:2px dashed var(--linea);display:grid;place-items:center;font-size:13px;color:var(--suave);text-align:center}
+.subir{font-weight:600;min-height:44px;padding:8px 16px;border-radius:9px;background:var(--amarillo);color:#17181c;display:inline-flex;align-items:center;cursor:pointer}
+.subir:focus-within{outline:3px solid var(--amarillo);outline-offset:2px}
+.subir input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.medir{margin-top:16px;background:var(--panel);border-radius:12px;padding:12px 16px}
+.medir summary{cursor:pointer;font-weight:600;min-height:28px}
+.medir ol{margin:10px 0 0;padding-left:1.3em;display:grid;gap:6px;max-width:72ch}
+</style>
+<section class="garaje" id="garaje" hidden><div class="ancho">
+  <div class="cab-g"><h2 id="titulo-garaje">Los carritos</h2><span class="id" id="id-usuario"></span><button type="button" id="renombrar">Cambiar apodo</button><button type="button" id="borrar-usuario">Borrar este usuario</button></div>
+  <form class="renombre" id="renombre" hidden><input id="nuevo-apodo" maxlength="30" aria-label="Apodo nuevo"><button type="submit">Guardar apodo</button></form>
+  <p class="intro">Estos son los que pueden correr: se eligen en el simulador, debajo de «¡Arrancar!». Con «Poner foto» le pones a cada uno la foto del de verdad (desde el celular puedes tomarla en el momento): sale en su botón, encima de su carrito durante la carrera, en el aviso de quién gana y en el podio. Si lo mides, el simulador usa sus medidas, hacia dónde se tuerce y cuánto rueda.</p>
+  <div class="tarjetas" id="tarjetas"></div>
+  <div class="fila-g"><button type="button" class="agregar" id="agregar">Agregar un carrito</button><button type="button" class="ejemplos" id="ejemplos" hidden>Poner los 7 carritos de ejemplo</button><span class="nota" id="estado-g" aria-live="polite"></span></div>
+  <details class="medir"><summary>Cómo medir un carrito</summary><ol>
+    <li><b>Medidas:</b> con regla y en centímetros, el largo de punta a punta, el ancho de llanta a llanta, el alto hasta el techo, la llanta de borde a borde y entre ejes, del centro de la llanta de adelante al de la de atrás.</li>
+    <li><b>Cuánto se tuerce:</b> empújalo derecho sobre un piso liso. Al metro, mide cuánto se corrió de lado y hacia qué lado. Haz 5 tiros y anota el promedio.</li>
+    <li><b>Cuánto rueda:</b> inclina una tabla, pon una cartulina curva que suavice la unión con el piso y suéltalo sin empujar. Mide la altura del carrito arriba (alto), la distancia en el piso desde debajo de él hasta el pie de la tabla (base) y desde ahí hasta donde paró (llegó). Haz 5 tiros y anota el promedio.</li>
+  </ol></details>
+</div></section>
+
+<style>
+.carreras{padding:6px 0 30px}
+.carreras .dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;margin-top:12px}
+@media(max-width:860px){.carreras .dos{grid-template-columns:minmax(0,1fr)}}
+.carreras h3{font-size:20px;margin-bottom:8px}
+.tabla{width:100%;border-collapse:collapse;font-size:14.5px}
+.tabla th,.tabla td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--linea);vertical-align:top}
+.tabla th{color:var(--suave);font-weight:600;font-size:13.5px}
+.barras{display:grid;gap:8px;margin-bottom:12px}
+.barra{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 2.6em;gap:10px;align-items:center;font-size:14.5px}
+.barra div{height:14px;border-radius:7px;background:var(--panel);overflow:hidden}
+.barra div span{display:block;height:100%;background:var(--carton);border-radius:7px}
+.barra.ok div span{background:#2fa36b}
+.barra em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.tabla thead{display:none}.tabla tr{display:grid;padding:6px 0;border-bottom:1px solid var(--linea)}.tabla td{border:0;padding:2px 0}}
+</style>
+<section class="carreras" id="carreras" hidden><div class="ancho">
+  <h2 id="titulo-carreras">Las carreras</h2>
+  <p class="nota" id="cuenta-carreras"></p>
+  <div class="dos">
+    <div><h3>Quién gana más</h3><div class="barras" id="victorias"></div></div>
+    <div><h3>Las últimas</h3><table class="tabla"><thead><tr><th>Cuándo</th><th>Pista</th><th>Ganó</th><th>Cómo llegaron</th></tr></thead><tbody id="lista-carreras"></tbody></table></div>
+  </div>
+</div></section>
+
+<style>
+.ficha{padding:20px 0 10px;border-top:1px solid var(--linea)}
+.ficha h2{font-size:clamp(28px,4vw,40px)}
+.ficha .lema{color:var(--suave);margin:6px 0 18px;max-width:70ch}
+.cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:22px}
+.cifras div{background:var(--panel);border-radius:12px;padding:12px 14px}
+.cifras small{display:block;color:var(--suave);font-size:13px}
+.cifras strong{display:block;font-size:22px;line-height:1.2;margin-top:2px}
+.cifras .clave{background:var(--asfalto);color:#f4f4f1}
+.cifras .clave small{color:#c9ced6}
+.cifras .clave strong{color:var(--amarillo)}
+@media(max-width:760px){.cifras{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ficha .dos{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px}
+@media(max-width:860px){.ficha .dos{grid-template-columns:minmax(0,1fr)}}
+.ficha .dos h3{font-size:22px;margin-bottom:10px}
+.ruta{list-style:none;margin:0;padding:0;display:grid}
+.ruta li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--linea)}
+.ruta li:last-child{border-bottom:1px solid var(--linea)}
+.ruta i{font-style:normal;width:26px;height:26px;border-radius:50%;background:var(--asfalto);color:var(--amarillo);display:grid;place-items:center;font-size:13px;font-weight:600}
+.ruta b{font-weight:600}
+</style>
+<section class="ficha"><div class="ancho">
+  <h2 id="nombre"></h2>
+  <p class="lema" id="lema"></p>
+  <div class="cifras" id="cifras"></div>
+  <div class="dos">
+    <div><h3>El recorrido</h3><ol class="ruta" id="ruta"></ol></div>
+    <div><h3>Qué pasó en 9 corridas de 4 carritos</h3><div class="barras" id="barras"></div><p class="nota" id="pasó"></p>
+      <p class="nota"><b>Quién gana:</b> la punta del carrito que cruza primero la línea de meta, medida al milímetro como en una foto final. Si los separa menos de medio milisegundo es empate; cruzar y voltearse después cuenta como llegar; si nadie cruza, gana el que llegó más lejos.</p></div>
+  </div>
+</div></section>
+
+<style>
+.datos{padding:26px 0 40px;border-top:1px solid var(--linea)}
+.uso{height:14px;border-radius:7px;background:var(--panel);overflow:hidden;max-width:640px;margin:10px 0 6px}
+.uso span{display:block;height:100%;width:0;background:#2fa36b;border-radius:7px}
+.uso span.lleno{background:#d3202e}
+.datos .fila{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.datos button,.datos label.boton{min-height:44px;padding:8px 16px;border-radius:9px;border:1.5px solid var(--linea);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center}
+.datos label.boton input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.datos ul{max-width:74ch;padding-left:1.2em;display:grid;gap:4px}
+.pie{color:var(--suave);font-size:13.5px;margin-top:18px}
+</style>
+<section class="datos"><div class="ancho">
+  <h2>Dónde se guarda</h2>
+  <div class="uso"><span id="uso-barra"></span></div>
+  <p class="nota" id="uso-texto">Midiendo…</p>
+  <ul class="nota">
+    <li>Con la sesión de Microsoft iniciada, cada usuario, sus carritos, fotos y carreras se guardan en la carpeta de SharePoint: <code>usuarios.json</code>, <code>usuarios/</code>, <code>fotos/</code> y <code>carreras/</code>.</li>
+    <li>Sin sesión, quedan en este navegador; con «Hacer una copia» los llevas a otro equipo o a la carpeta.</li>
+    <li>Hay un tope de espacio para no llenar el OneDrive: al llegar, deja de subir fotos y carreras hasta que borres algo.</li>
+  </ul>
+  <div class="fila">
+    <button type="button" id="exportar">Hacer una copia (archivo)</button>
+    <label class="boton">Cargar una copia<input type="file" id="importar" accept="application/json,.json"></label>
+    <button type="button" id="subir-local" hidden>Subir lo de este navegador a la carpeta</button>
+    <button type="button" id="otra-carpeta" hidden>Usar otra carpeta</button>
+  </div>
+  <p class="pie">Diseño original para carritos Hot Wheels Monster Trucks 1:64 y parecidos; no es un producto de Mattel. Los carritos traen piezas pequeñas: no son para menores de 3 años, y el bisturí y la silicona caliente los usa un adulto.</p>
+</div></section>
+<script src="config.js"></script>
+<script src="js/almacen.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
