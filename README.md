@@ -16,7 +16,8 @@ Todo eso se guarda en la carpeta **simulador_HW_MT_LL** del disco D del PC, con 
 
 En el simulador, **Torneo** juega tantas rondas como carriles: en cada ronda todos pasan al carril de al lado, y gana
 el que sume menos tiempo (el que no llega suma el tiempo del último que llegó más 1 s). Así ningún carril le da ventaja
-a nadie. Las rondas se guardan con las carreras del usuario, y la última con la tabla y el campeón.
+a nadie. Las rondas siguen solas, con 5 segundos entre una y otra para ver el podio; **Pausar torneo** las detiene.
+Las rondas se guardan con las carreras del usuario, y la última con la tabla y el campeón.
 
 Página: **https://apandrespenaloza.github.io/simualdor_hotwheels_monster_truck/**
 

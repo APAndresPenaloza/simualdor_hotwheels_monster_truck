@@ -83,6 +83,7 @@ body.foto header, body.foto footer, body.foto .cinta, body.foto .capa { display:
   <div class="fila">
     <button id="ir">¡Arrancar!</button>
     <button id="torneo" hidden>Torneo de 4 rondas</button>
+    <button id="pausa" hidden aria-pressed="false">Pausar torneo</button>
     <button id="otra">Repetir la misma</button>
     <button id="lenta" aria-pressed="false">Cámara lenta</button>
     <button id="seguir" aria-pressed="true">Seguir carritos</button>
@@ -1282,6 +1283,7 @@ const e = { linea: 0, corrida: null, semilla: 1, lenta: false, seguir: true, az:
   centro: new THREE.Vector3(L / 2, A / 2, 0), estado: "listo", cuenta: 0, num: 0, abre: 0, toque: -1e9, rumbo: null,
   llegadas: [], fijar: true, hud: 0, perfiles: [], garaje: [], eleccion: [], torneo: null };
 let modelos = [], porton = null;
+const ESPERA_RONDA = 5;      // torneo: segundos para ver el podio antes de que la próxima ronda arranque sola
 const MODELOS = new Map();          // un modelo 3D por carrito, medidas y carril
 const colorDe = j => (e.perfiles[j] && e.perfiles[j].color) || TONOS[j % TONOS.length];
 const nombrePlano = j => (e.perfiles[j] && e.perfiles[j].nombre) || "N.º " + (j + 1);
@@ -1449,6 +1451,7 @@ function mostrarCuenta(txt, texto, j) {
 }
 function prepararse(nueva) {
   e.avisoTorneo = null;
+  if (e.torneo) e.torneo.espera = 0;
   lanzar(nueva);
   e.estado = "cuenta"; e.cuenta = sinMovimiento ? 0.01 : 2.1; e.num = 0;
   $("ir").textContent = e.torneo ? `Ronda ${e.torneo.ronda + 1} de ${e.torneo.n}` : "¡Arrancar!";
@@ -1532,7 +1535,8 @@ function terminar() {
     ronda = { id: T.id, ronda: T.ronda, de: T.n };
     if (!fin) {
       podio = `<p class="nota">Torneo · ronda ${T.ronda} de ${T.n}</p>` + podio
-        + `<p class="nota">Suma: ${tabla.map(x => `${x.puesto}.º ${esc(x.p.nombre)} ${x.total.toFixed(2)} s`).join(" · ")}</p>`;
+        + `<p class="nota">Suma: ${tabla.map(x => `${x.puesto}.º ${esc(x.p.nombre)} ${x.total.toFixed(2)} s`).join(" · ")}</p><p class="nota" id="sigue"></p>`;
+      if (T.auto) T.espera = ESPERA_RONDA;
     } else {
       const g = tabla[0], s2 = tabla[1], empate = !!s2 && s2.puesto === 1;
       const titulo = empate ? "¡Empate en el torneo!" : `¡${esc(g.p.nombre)} gana el torneo!`;
@@ -1558,6 +1562,7 @@ function terminar() {
   sinFotosRotas($("texto"));
   $("ir").disabled = false;
   $("ir").textContent = T && T.ronda < T.n ? `Ronda ${T.ronda + 1} de ${T.n}` : "¡Otra vez!";
+  if (T && T.ronda < T.n) pintarEspera();
   $("datos").innerHTML = `<b>${e.corrida.sim.t.toFixed(2)} s</b>`;
   if (window.parent !== window) {
     try {
@@ -1654,6 +1659,13 @@ function dibujar(ahora) {
   const crudo = Math.min(0.25, Math.max(0, (ahora - previo) / 1000)); previo = ahora;
   const dtReal = Math.min(0.1, crudo);                    // si el aparato va lento, la carrera va en cámara lenta
   const dt = dtReal * (e.lenta ? 0.25 : 1);
+  const T = e.torneo;
+  if (T && T.auto && T.espera > 0 && (e.estado === "fin" || e.estado === "listo")) {
+    const antes = Math.ceil(T.espera);
+    T.espera -= crudo;
+    if (T.espera <= 0) { T.espera = 0; prepararse(true); }
+    else if (Math.ceil(T.espera) !== antes) pintarEspera();
+  }
   if (e.estado === "cuenta") {
     e.cuenta -= crudo;
     const n = Math.ceil(e.cuenta / 0.7);
@@ -1744,6 +1756,13 @@ $("ir").addEventListener("click", () => {
   if (e.torneo && (e.estado === "cuenta" || e.estado === "corre")) return;    // en el torneo, cada ronda se corre completa
   prepararse(true);
 });
+$("pausa").addEventListener("click", () => {
+  const T = e.torneo;
+  if (!T) return;
+  T.auto = !T.auto;
+  T.espera = T.auto && (e.estado === "fin" || e.estado === "listo") ? 3 : 0;     // al seguir, arranca en 3 s
+  pintarTorneo(); pintarEspera();
+});
 $("torneo").addEventListener("click", () => {
   if (!e.torneo) return empezarTorneo();
   dejarTorneo(); $("texto").textContent = "Dejaron el torneo. Suéltalos con «¡Arrancar!».";
@@ -1772,11 +1791,19 @@ function puedeTorneo() {
   return lin.fin_s !== null && lin.fin_s !== undefined && lin.carriles.length > 1 && eleccionActual(lin.carriles.length).filter(Boolean).length > 1;
 }
 function pintarTorneo() {
-  const b = $("torneo"), n = D.motor.lineas[e.linea].carriles.length;
-  b.hidden = !e.torneo && !puedeTorneo();
-  b.textContent = e.torneo ? "Dejar el torneo" : `Torneo de ${n} rondas`;
-  b.setAttribute("aria-pressed", !!e.torneo);
-  $("otra").disabled = !!e.torneo;
+  const b = $("torneo"), n = D.motor.lineas[e.linea].carriles.length, T = e.torneo;
+  b.hidden = !T && !puedeTorneo();
+  b.textContent = T ? "Dejar el torneo" : `Torneo de ${n} rondas`;
+  b.setAttribute("aria-pressed", !!T);
+  $("otra").disabled = !!T;
+  $("pausa").hidden = !T;
+  if (T) { $("pausa").textContent = T.auto ? "Pausar torneo" : "Seguir el torneo"; $("pausa").setAttribute("aria-pressed", !T.auto); }
+}
+function pintarEspera() {            // entre rondas: cuánto falta para que arranque sola, o que está en pausa
+  const T = e.torneo, el = $("sigue");
+  if (!T || !el || T.ronda >= T.n) return;
+  el.textContent = T.auto && T.espera > 0 ? `La ronda ${T.ronda + 1} arranca sola en ${Math.ceil(T.espera)} s.`
+    : `Torneo en pausa: toca «Ronda ${T.ronda + 1} de ${T.n}» o «Seguir el torneo».`;
 }
 function tablaTorneo() {
   const T = e.torneo;
@@ -1788,11 +1815,11 @@ function tablaTorneo() {
 function empezarTorneo() {
   const n = D.motor.lineas[e.linea].carriles.length, corren = eleccionActual(n).filter(Boolean);
   if (corren.length < 2) return;
-  e.torneo = { id: Date.now().toString(36), n, ronda: 0, corren, tiempos: {}, carriles: {}, noLlego: {} };
+  e.torneo = { id: Date.now().toString(36), n, ronda: 0, corren, tiempos: {}, carriles: {}, noLlego: {}, auto: true, espera: 0 };
   corren.forEach(p => { e.torneo.tiempos[p.id] = []; e.torneo.carriles[p.id] = []; });
   pintarTorneo(); pintarElector();
   prepararse(true);
-  $("texto").innerHTML = `Torneo de ${n} rondas: cada carrito corre una vez en cada carril y gana el que sume menos tiempo. ` + contarQuienes() + "¡Ronda 1!";
+  $("texto").innerHTML = `Torneo de ${n} rondas: cada carrito corre una vez en cada carril y gana el que sume menos tiempo. Las rondas siguen solas. ` + contarQuienes() + "¡Ronda 1!";
   sinFotosRotas($("texto"));
 }
 function dejarTorneo(motivo) {
@@ -1829,7 +1856,8 @@ function alistar() {                  // los elegidos quedan en la salida, listo
   lanzar(true); e.estado = "listo";
   $("ir").textContent = e.torneo ? `Ronda ${e.torneo.ronda + 1} de ${e.torneo.n}` : "¡Arrancar!"; $("datos").hidden = true; $("ir").disabled = false;
   const aviso = e.avisoTorneo ? esc(e.avisoTorneo) + " " : ""; e.avisoTorneo = null;
-  $("texto").innerHTML = aviso + contarQuienes() + "Suéltalos con «¡Arrancar!»: cada vez sale distinto.";
+  $("texto").innerHTML = e.torneo ? `Torneo, ronda ${e.torneo.ronda + 1} de ${e.torneo.n}. ` + contarQuienes()
+    : aviso + contarQuienes() + "Suéltalos con «¡Arrancar!»: cada vez sale distinto.";
   sinFotosRotas($("texto"));
 }
 function cambiarEleccion(ids) {
